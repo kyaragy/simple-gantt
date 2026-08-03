@@ -1,5 +1,4 @@
 import type { ViewUnit } from '../types';
-import { addDays, format, startOfWeek } from 'date-fns';
 
 type Props = {
   viewUnit: ViewUnit;
@@ -44,34 +43,10 @@ export function TopBar({
 }: Props) {
   const normalizedViewUnit = viewUnit === 'custom' ? 'custom' : 'level';
 
-  const parseWeekInput = (value: string): Date | null => {
-    const match = /^(\d{4})-W(\d{2})$/.exec(value);
-    if (!match) {
-      return null;
-    }
-    const year = Number(match[1]);
-    const week = Number(match[2]);
-    if (!Number.isFinite(year) || !Number.isFinite(week) || week < 1 || week > 53) {
-      return null;
-    }
-    const jan4 = new Date(year, 0, 4);
-    const firstIsoWeekStart = startOfWeek(jan4, { weekStartsOn: 1 });
-    return addDays(firstIsoWeekStart, (week - 1) * 7);
-  };
-
-  const formatWeekRange = (value: string): string => {
-    const start = parseWeekInput(value);
-    if (!start) {
-      return '未指定';
-    }
-    const end = addDays(start, 6);
-    return `${format(start, 'M/d')}〜${format(end, 'M/d')}`;
-  };
-
   return (
     <div className="topbar">
       <button onClick={onAddRow}>行追加</button>
-      <button onClick={onAddBlock}>ブロック追加</button>
+      <button onClick={onAddBlock}>タスク追加</button>
       <button onClick={onImportCsv}>CSVインポート</button>
       <button onClick={onExportCsv}>CSVエクスポート</button>
       <button onClick={onExportJson}>JSON保存</button>
@@ -85,35 +60,35 @@ export function TopBar({
         Today線を表示
       </label>
 
-      <label className="week-range-control">
-        表示期間
-        <div className="week-input-wrap">
+      <div className="date-range-control" aria-label="表示期間">
+        <span className="date-range-label">表示期間</span>
+        <label>
+          開始日
           <input
-            type="week"
+            type="date"
             value={periodStartWeek}
             onChange={(e) => onChangePeriodStartWeek(e.target.value)}
           />
-          <small>{formatWeekRange(periodStartWeek)}</small>
-        </div>
-        <span>〜</span>
-        <div className="week-input-wrap">
+        </label>
+        <span className="date-range-separator">〜</span>
+        <label>
+          終了日
           <input
-            type="week"
+            type="date"
             value={periodEndWeek}
             onChange={(e) => onChangePeriodEndWeek(e.target.value)}
           />
-          <small>{formatWeekRange(periodEndWeek)}</small>
-        </div>
+        </label>
         <button type="button" onClick={onResetPeriod}>
           自動
         </button>
-      </label>
+      </div>
 
       <label className="unit-select">
         表示単位
         <select value={normalizedViewUnit} onChange={(e) => onChangeViewUnit(e.target.value as ViewUnit)}>
-          <option value="custom">グループ</option>
-          <option value="level">階層</option>
+          <option value="custom">行</option>
+          <option value="level">ブロック</option>
         </select>
       </label>
     </div>

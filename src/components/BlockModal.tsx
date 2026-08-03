@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GanttBlock, GanttRow } from '../types';
 import { COLOR_PALETTE } from '../utils/color';
 
@@ -6,7 +6,7 @@ type Props = {
   initial?: GanttBlock | null;
   rows: GanttRow[];
   onClose: () => void;
-  onSubmit: (payload: GanttBlock) => void;
+  onSubmit: (payload: GanttBlock, options?: { continueAdding?: boolean }) => void;
   onDelete?: () => void;
 };
 
@@ -20,7 +20,7 @@ function emptyBlock(rows: GanttRow[]): GanttBlock {
     start_date: today,
     end_date: today,
     level: '',
-    custom_color: '',
+    custom_color: COLOR_PALETTE[0],
     note: '',
     progress: 0
   };
@@ -28,6 +28,7 @@ function emptyBlock(rows: GanttRow[]): GanttBlock {
 
 export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props) {
   const [draft, setDraft] = useState<GanttBlock>(emptyBlock(rows));
+  const taskNameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!initial) {
@@ -47,22 +48,47 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props
 
   const rowTitles = useMemo(() => rows.map((row) => row.row_title), [rows]);
 
+  const submitDraft = (continueAdding = false) => {
+    if (!draft.block_label.trim()) {
+      alert('タスク名は必須です');
+      return;
+    }
+    if (draft.end_date < draft.start_date) {
+      alert('終了日は開始日以降にしてください');
+      return;
+    }
+
+    onSubmit(
+      {
+        ...draft,
+        block_label: draft.block_label.trim(),
+        level: draft.level?.trim() || undefined,
+        level1: undefined,
+        level2: undefined,
+        level3: undefined,
+        row_title2: undefined
+      },
+      { continueAdding }
+    );
+
+    if (continueAdding) {
+      setDraft({
+        ...emptyBlock(rows),
+        row_title: draft.row_title,
+        level: draft.level ?? ''
+      });
+      window.setTimeout(() => taskNameInputRef.current?.focus(), 0);
+    }
+  };
+
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true">
       <div className="modal wide">
-        <h3>{initial ? 'ブロックを編集' : 'ブロックを追加'}</h3>
+        <h3>{initial ? 'タスクを編集' : 'タスクを追加'}</h3>
 
-        <div className="grid-2">
+        <div className="grid-2 block-form">
           <label>
-            ブロック名
-            <input
-              value={draft.block_label}
-              onChange={(e) => setDraft({ ...draft, block_label: e.target.value })}
-            />
-          </label>
-
-          <label>
-            グループ名
+            行名
             <select
               value={draft.row_title}
               onChange={(e) => setDraft({ ...draft, row_title: e.target.value })}
@@ -73,6 +99,49 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props
                 </option>
               ))}
             </select>
+          </label>
+
+          <label>
+            <span className="field-label-row">
+              ブロック名
+              <span
+                className="info-badge"
+                tabIndex={0}
+                aria-label="ブロック名は任意です。同じ行のタスクをカテゴリや工程などで囲いたい場合に使用"
+              >
+                i
+              </span>
+            </span>
+            <input value={draft.level ?? ''} onChange={(e) => setDraft({ ...draft, level: e.target.value })} />
+          </label>
+
+          <label>
+            タスク名
+            <input
+              ref={taskNameInputRef}
+              value={draft.block_label}
+              onChange={(e) => setDraft({ ...draft, block_label: e.target.value })}
+            />
+          </label>
+
+          <label>
+            タスク色
+            <div className="palette palette-only">
+              {COLOR_PALETTE.map((c) => {
+                const selectedColor = draft.custom_color || COLOR_PALETTE[0];
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`swatch${selectedColor === c ? ' swatch-selected' : ''}`}
+                    style={{ backgroundColor: c }}
+                    onClick={() => setDraft({ ...draft, custom_color: c })}
+                    aria-label={c}
+                    aria-pressed={selectedColor === c}
+                  />
+                );
+              })}
+            </div>
           </label>
 
           <label>
@@ -94,12 +163,7 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props
           </label>
 
           <label>
-            階層
-            <input value={draft.level ?? ''} onChange={(e) => setDraft({ ...draft, level: e.target.value })} />
-          </label>
-
-          <label>
-            進捗 (0-100)
+            進捗率 (0-100)
             <input
               type="number"
               min={0}
@@ -107,27 +171,6 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props
               value={draft.progress ?? 0}
               onChange={(e) => setDraft({ ...draft, progress: Number(e.target.value) })}
             />
-          </label>
-
-          <label>
-            カスタム色
-            <input
-              value={draft.custom_color ?? ''}
-              onChange={(e) => setDraft({ ...draft, custom_color: e.target.value })}
-              placeholder="#22c55e"
-            />
-            <div className="palette">
-              {COLOR_PALETTE.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className="swatch"
-                  style={{ backgroundColor: c }}
-                  onClick={() => setDraft({ ...draft, custom_color: c })}
-                  aria-label={c}
-                />
-              ))}
-            </div>
           </label>
         </div>
 
@@ -141,7 +184,7 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props
             <button
               className="danger"
               onClick={() => {
-                if (confirm('このブロックを削除しますか？')) {
+                if (confirm('このタスクを削除しますか？')) {
                   onDelete();
                 }
               }}
@@ -150,27 +193,10 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props
             </button>
           )}
           <button onClick={onClose}>キャンセル</button>
-          <button
-            className="primary"
-            onClick={() => {
-              if (!draft.block_label.trim()) {
-                alert('ブロック名は必須です');
-                return;
-              }
-              if (draft.end_date < draft.start_date) {
-                alert('終了日は開始日以降にしてください');
-                return;
-              }
-              onSubmit({
-                ...draft,
-                block_label: draft.block_label.trim(),
-                level: draft.level?.trim() || undefined,
-                level1: undefined,
-                level2: undefined,
-                level3: undefined
-              });
-            }}
-          >
+          {!initial && (
+            <button onClick={() => submitDraft(true)}>続けて追加</button>
+          )}
+          <button className="primary" onClick={() => submitDraft(false)}>
             保存
           </button>
         </div>

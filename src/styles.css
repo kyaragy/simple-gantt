@@ -64,29 +64,24 @@ h1 {
   font-size: 13px;
 }
 
-.week-range-control {
+.date-range-control {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.week-input-wrap {
+.date-range-control label {
   display: inline-flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 2px;
 }
 
-.week-range-control input {
+.date-range-control input {
   min-width: 132px;
 }
 
-.week-input-wrap small {
-  font-size: 11px;
-  color: #64748b;
-  line-height: 1.1;
-}
 
-.week-range-control button {
+.date-range-control button {
   border: 1px solid #cbd5e1;
   background: #ffffff;
   border-radius: 8px;
@@ -94,7 +89,7 @@ h1 {
   cursor: pointer;
 }
 
-.week-range-control button:hover {
+.date-range-control button:hover {
   background: #f1f5f9;
 }
 
@@ -140,15 +135,18 @@ h1 {
   border-bottom: 1px solid #94a3b8;
   background: #f8fafc;
   position: relative;
+  min-width: 0;
 }
 
 .month-header-row,
 .week-header-row {
   display: flex;
+  width: 100%;
 }
 
 .month-cell,
 .week-cell {
+  flex: 0 0 auto;
   padding: 6px 4px;
   font-size: 12px;
   text-align: center;
@@ -177,6 +175,10 @@ h1 {
   border-bottom: 1px solid #f1f5f9;
 }
 
+.row-title-cell-grouped {
+  border-bottom: 0;
+}
+
 .drag-handle {
   width: 30px;
   height: 30px;
@@ -196,6 +198,27 @@ h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.row-label-stacked {
+  display: grid;
+  gap: 2px;
+  align-items: center;
+  min-height: 24px;
+}
+
+.row-label-primary {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-label-secondary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #334155;
 }
 
 .row-label-button {
@@ -290,17 +313,17 @@ h1 {
 
 .gantt-block {
   position: absolute;
-  top: 8px;
-  height: 48px;
+  top: 5px;
+  height: 32px;
   border: 0;
   border-radius: 8px;
-  color: #ffffff;
+  color: #0f172a;
   text-align: left;
-  padding: 4px 6px;
+  padding: 2px 6px;
   font-weight: 700;
   cursor: pointer;
-  overflow: hidden;
-  white-space: normal;
+  overflow: visible;
+  white-space: nowrap;
   line-height: 1.2;
   font-size: 12px;
   z-index: 1;
@@ -309,10 +332,35 @@ h1 {
 .gantt-block span {
   position: relative;
   z-index: 2;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+  display: inline-block;
+  min-width: max-content;
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.gantt-block:hover,
+.gantt-block:focus-visible {
+  z-index: 10;
+}
+
+.gantt-block:hover::after,
+.gantt-block:focus-visible::after {
+  content: attr(title);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.22);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: normal;
+  pointer-events: none;
 }
 
 .modal-overlay {
@@ -347,6 +395,45 @@ h1 {
   font-size: 13px;
 }
 
+
+.field-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.info-badge {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: help;
+}
+
+.info-badge:hover::after,
+.info-badge:focus-visible::after {
+  content: attr(aria-label);
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 260px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  z-index: 20;
+}
+
 .modal input,
 .modal select,
 .modal textarea {
@@ -358,7 +445,8 @@ h1 {
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  column-gap: 28px;
+  row-gap: 8px;
 }
 
 .palette {
@@ -368,12 +456,23 @@ h1 {
   margin-top: 6px;
 }
 
+.palette-only {
+  min-height: 40px;
+  align-items: center;
+  margin-top: 0;
+}
+
 .swatch {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
-  border: 1px solid #cbd5e1;
+  border: 2px solid transparent;
   cursor: pointer;
+}
+
+.swatch-selected {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #2563eb;
 }
 
 .modal-actions {
@@ -413,4 +512,19 @@ h1 {
   .grid-2 {
     grid-template-columns: 1fr;
   }
+}
+.date-range-label,
+.date-range-separator {
+  font-size: 13px;
+}
+
+.date-range-control label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.date-range-control input {
+  min-width: 138px;
 }

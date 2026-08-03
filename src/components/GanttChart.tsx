@@ -31,7 +31,13 @@ import { resolveBlockColor } from '../utils/color';
 
 type DisplayRow = {
   id: string;
+  parentRowId?: string;
+  childKey?: string;
+  isFirstChild?: boolean;
+  isLastChild?: boolean;
   label: string;
+  label2?: string;
+  showPrimaryLabel?: boolean;
   blocks: GanttBlock[];
   sourceRow?: GanttRow;
 };
@@ -46,14 +52,15 @@ type Props = {
   rows: GanttRow[];
   blocks: GanttBlock[];
   onReorderRows: (rows: GanttRow[]) => void;
+  onUpdateRow: (id: string, patch: Partial<GanttRow>) => void;
   onEditRow: (row: GanttRow) => void;
   onEditBlock: (block: GanttBlock) => void;
 };
 
-const BLOCK_HEIGHT = 48;
-const BLOCK_TOP_PADDING = 8;
-const BLOCK_BOTTOM_PADDING = 8;
-const BLOCK_ROW_GAP = 6;
+const BLOCK_HEIGHT = 32;
+const BLOCK_TOP_PADDING = 5;
+const BLOCK_BOTTOM_PADDING = 5;
+const BLOCK_ROW_GAP = 4;
 const HIERARCHY_GROUP_GAP = 10;
 const EMPTY_ROW_HEIGHT = 56;
 const HIERARCHY_BAND_VERTICAL_PADDING_PX = 10;
@@ -86,19 +93,12 @@ function toYmd(date: Date): string {
   return format(date, 'yyyy-MM-dd');
 }
 
-function parseWeekInput(value: string): Date | null {
-  const match = /^(\d{4})-W(\d{2})$/.exec(value);
-  if (!match) {
+function parseDateInput(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return null;
   }
-  const year = Number(match[1]);
-  const week = Number(match[2]);
-  if (!Number.isFinite(year) || !Number.isFinite(week) || week < 1 || week > 53) {
-    return null;
-  }
-  const jan4 = new Date(year, 0, 4);
-  const firstIsoWeekStart = startOfWeek(jan4, { weekStartsOn: 1 });
-  return addDays(firstIsoWeekStart, (week - 1) * 7);
+  const date = startOfDay(parseISO(value));
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function isWeekday(date: Date): boolean {
@@ -163,8 +163,32 @@ function normalizeProgress(progress?: number): number {
   return Math.max(0, Math.min(100, progress));
 }
 
+const LABEL_CHAR_WIDTH_PX = 13;
+const LABEL_RIGHT_PADDING_PX = 18;
+const TIMELINE_REFERENCE_WIDTH_PX = 960;
+const OVERFLOW_LABEL_GAP_DAYS = 0.25;
+
 function toTimelinePercent(index: number, total: number): number {
   return (index / Math.max(total, 1)) * 100;
+}
+
+function estimateVisualEndIndex(
+  block: GanttBlock,
+  startIndex: number,
+  endIndex: number,
+  visibleDayCount: number
+): number {
+  const blockDays = endIndex - startIndex + 1;
+  const dayWidthPx = TIMELINE_REFERENCE_WIDTH_PX / Math.max(visibleDayCount, 1);
+  const labelWidthDays = Math.ceil(
+    (block.block_label.length * LABEL_CHAR_WIDTH_PX + LABEL_RIGHT_PADDING_PX) / dayWidthPx
+  );
+
+  if (labelWidthDays <= blockDays) {
+    return endIndex + 1;
+  }
+
+  return startIndex + labelWidthDays + OVERFLOW_LABEL_GAP_DAYS;
 }
 
 function layoutBlocks(
@@ -241,7 +265,7 @@ function layoutBlocks(
 
   sortedGroups.forEach((group, groupIndex) => {
     const groupStartTop = groupTop;
-    const localLaneEndTimes: number[] = [];
+    const localLaneEndIndexes: number[] = [];
     let visibleItemCount = 0;
     let minStartIndex = Number.POSITIVE_INFINITY;
     let maxEndIndex = Number.NEGATIVE_INFINITY;
@@ -269,14 +293,20 @@ function layoutBlocks(
       minStartIndex = Math.min(minStartIndex, startIndex);
       maxEndIndex = Math.max(maxEndIndex, endIndex);
 
-      let localLane = localLaneEndTimes.findIndex(
-        (laneEnd) => item.start.getTime() > laneEnd
+      const visualEndIndex = estimateVisualEndIndex(
+        item.block,
+        startIndex,
+        endIndex,
+        visibleDayCount
+      );
+      let localLane = localLaneEndIndexes.findIndex(
+        (laneEndIndex) => laneEndIndex <= startIndex
       );
       if (localLane < 0) {
-        localLane = localLaneEndTimes.length;
-        localLaneEndTimes.push(item.end.getTime());
+        localLane = localLaneEndIndexes.length;
+        localLaneEndIndexes.push(visualEndIndex);
       } else {
-        localLaneEndTimes[localLane] = item.end.getTime();
+        localLaneEndIndexes[localLane] = visualEndIndex;
       }
 
       const leftPercent = (startIndex / visibleDayCount) * 100;
@@ -291,7 +321,7 @@ function layoutBlocks(
       });
     }
 
-    const localLaneCount = Math.max(1, localLaneEndTimes.length);
+    const localLaneCount = Math.max(1, localLaneEndIndexes.length);
     const groupHeight =
       localLaneCount * BLOCK_HEIGHT + Math.max(0, localLaneCount - 1) * BLOCK_ROW_GAP;
     if (visibleItemCount > 0 && group.hierarchyKey) {
@@ -395,14 +425,29 @@ function SortableRow({
         opacity: isDragging ? 0.7 : 1
       }}
     >
-      <div className="row-title-cell">
+      <div className={`row-title-cell${row.label2 !== undefined && !row.isLastChild ? ' row-title-cell-grouped' : ''}`}>
         {showRowActions && (
           <button className="drag-handle" aria-label="row drag handle" {...attributes} {...listeners}>
             ≡
           </button>
         )}
         <div className="row-main">
-          {showRowActions && row.sourceRow ? (
+          {row.label2 !== undefined ? (
+            <div className="row-label-stacked">
+              {row.showPrimaryLabel && (
+                <div className="row-label-primary">
+                  {showRowActions && row.sourceRow ? (
+                    <button className="row-label-button" onClick={() => onEditRow(row.sourceRow!)}>
+                      {row.label}
+                    </button>
+                  ) : (
+                    row.label
+                  )}
+                </div>
+              )}
+              <div className="row-label-secondary">・{row.label2}</div>
+            </div>
+          ) : showRowActions && row.sourceRow ? (
             <button className="row-label-button" onClick={() => onEditRow(row.sourceRow!)}>
               {row.label}
             </button>
@@ -490,6 +535,7 @@ export function GanttChart({
   rows,
   blocks,
   onReorderRows,
+  onUpdateRow,
   onEditRow,
   onEditBlock
 }: Props) {
@@ -500,14 +546,72 @@ export function GanttChart({
     [rows]
   );
 
+  const hasSecondaryRows = useMemo(
+    () =>
+      viewUnit === 'custom' &&
+      orderedRows.some((row) =>
+        (row.row_title2 && row.row_title2.trim()) ||
+        blocks.some((block) => block.row_title === row.row_title && block.row_title2?.trim())
+      ),
+    [blocks, orderedRows, viewUnit]
+  );
+
   const displayRows = useMemo<DisplayRow[]>(() => {
     if (viewUnit === 'custom') {
-      return orderedRows.map((row) => ({
-        id: row.id,
-        label: row.row_title,
-        blocks: blocks.filter((b) => b.row_title === row.row_title),
-        sourceRow: row
-      }));
+      const splitRows: DisplayRow[] = [];
+      for (const row of orderedRows) {
+        const rowBlocks = blocks.filter((b) => b.row_title === row.row_title);
+        const rowSecondaryTitle = row.row_title2?.trim() || '';
+        const hasRow2 = Boolean(rowSecondaryTitle) || rowBlocks.some((block) => block.row_title2?.trim());
+        if (!hasRow2) {
+          splitRows.push({
+            id: row.id,
+            parentRowId: row.id,
+            childKey: '',
+            isFirstChild: true,
+            isLastChild: true,
+            label: row.row_title,
+            blocks: rowBlocks,
+            sourceRow: row,
+            showPrimaryLabel: true
+          });
+          continue;
+        }
+
+        const grouped = new Map<string, GanttBlock[]>();
+        for (const block of rowBlocks) {
+          const key = block.row_title2?.trim() || '';
+          const arr = grouped.get(key) ?? [];
+          arr.push(block);
+          grouped.set(key, arr);
+        }
+        const keysFromData = Array.from(grouped.keys());
+        if (rowSecondaryTitle && !keysFromData.includes(rowSecondaryTitle)) {
+          keysFromData.push(rowSecondaryTitle);
+        }
+        const prioritizedKeys = (row.row2_order ?? []).filter((key) => keysFromData.includes(key));
+        const orderedKeys = [
+          ...prioritizedKeys,
+          ...keysFromData.filter((key) => !prioritizedKeys.includes(key))
+        ];
+
+        orderedKeys.forEach((row2, index) => {
+          const list = grouped.get(row2) ?? [];
+          splitRows.push({
+            id: `${row.id}::${index}`,
+            parentRowId: row.id,
+            childKey: row2,
+            isFirstChild: index === 0,
+            isLastChild: index === orderedKeys.length - 1,
+            label: row.row_title,
+            label2: row2 || '',
+            showPrimaryLabel: index === 0,
+            blocks: list,
+            sourceRow: index === 0 ? row : undefined
+          });
+        });
+      }
+      return splitRows;
     }
     const grouped = new Map<string, GanttBlock[]>();
     for (const block of blocks) {
@@ -556,10 +660,10 @@ export function GanttChart({
   }, [allVisibleBlocks]);
 
   const [timelineStart, timelineEnd] = useMemo(() => {
-    const startWeek = parseWeekInput(periodStartWeek);
-    const endWeek = parseWeekInput(periodEndWeek);
-    const start = startWeek ?? autoTimelineStart;
-    const end = endWeek ? endOfWeek(endWeek, { weekStartsOn: 1 }) : autoTimelineEnd;
+    const startDate = parseDateInput(periodStartWeek);
+    const endDate = parseDateInput(periodEndWeek);
+    const start = startDate ?? autoTimelineStart;
+    const end = endDate ?? autoTimelineEnd;
     if (start > end) {
       return [autoTimelineStart, autoTimelineEnd];
     }
@@ -699,13 +803,40 @@ export function GanttChart({
       return;
     }
 
-    const oldIndex = orderedRows.findIndex((row) => row.id === active.id);
-    const newIndex = orderedRows.findIndex((row) => row.id === over.id);
-    if (oldIndex < 0 || newIndex < 0) {
+    const activeDisplay = displayRows.find((row) => row.id === active.id);
+    const overDisplay = displayRows.find((row) => row.id === over.id);
+    if (!activeDisplay || !overDisplay) {
+      return;
+    }
+    const activeParentId = activeDisplay.parentRowId ?? activeDisplay.id;
+    const overParentId = overDisplay.parentRowId ?? overDisplay.id;
+
+    if (activeParentId !== overParentId) {
+      if (!activeDisplay.isFirstChild || !overDisplay.isFirstChild) {
+        return;
+      }
+      const oldIndex = orderedRows.findIndex((row) => row.id === activeParentId);
+      const newIndex = orderedRows.findIndex((row) => row.id === overParentId);
+      if (oldIndex < 0 || newIndex < 0) {
+        return;
+      }
+      onReorderRows(arrayMove(orderedRows, oldIndex, newIndex));
       return;
     }
 
-    onReorderRows(arrayMove(orderedRows, oldIndex, newIndex));
+    const siblingRows = displayRows.filter((row) => (row.parentRowId ?? row.id) === activeParentId);
+    if (siblingRows.length <= 1) {
+      return;
+    }
+    const oldIndex = siblingRows.findIndex((row) => row.id === activeDisplay.id);
+    const newIndex = siblingRows.findIndex((row) => row.id === overDisplay.id);
+    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) {
+      return;
+    }
+    const reordered = arrayMove(siblingRows, oldIndex, newIndex)
+      .map((row) => row.childKey ?? '')
+      .filter((key) => key.trim().length > 0);
+    onUpdateRow(activeParentId, { row2_order: reordered });
   };
 
   return (

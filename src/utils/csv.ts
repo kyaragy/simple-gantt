@@ -16,6 +16,7 @@ const REQUIRED_FIELDS = [
 
 const CSV_EXPORT_COLUMNS = [
   'row_title',
+  'row_title2',
   'block_group',
   'block_label',
   'start_date',
@@ -58,12 +59,14 @@ export function parseCsvToState(text: string): CsvImportResult {
     }
 
     const row_title = record.row_title.trim();
+    const row_title2 = record.row_title2?.trim() || undefined;
     const row_order = Number(record.row_order || Number.MAX_SAFE_INTEGER);
 
     if (!rowsMap.has(row_title)) {
       rowsMap.set(row_title, {
         id: `r-${row_title}-${idx}`,
         row_title,
+        row_title2,
         row_order: Number.isFinite(row_order) ? row_order : Number.MAX_SAFE_INTEGER
       });
     }
@@ -84,6 +87,7 @@ export function parseCsvToState(text: string): CsvImportResult {
       level2: record.level2?.trim() || undefined,
       level3: record.level3?.trim() || undefined,
       row_title,
+      row_title2: record.row_title2?.trim() || record.row2?.trim() || undefined,
       start_date: start,
       end_date: end,
       custom_color: record.custom_color?.trim() || undefined,

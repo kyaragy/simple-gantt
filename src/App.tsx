@@ -109,10 +109,22 @@ export default function App() {
             return;
           }
           try {
-            const dataUrl = await toPng(chartRef.current, {
+            const chartElement = chartRef.current;
+            const chartRect = chartElement.getBoundingClientRect();
+            const overflowRight = Array.from(
+              chartElement.querySelectorAll<HTMLElement>('.gantt-block span, .hierarchy-band-label')
+            ).reduce((right, element) => {
+              const rect = element.getBoundingClientRect();
+              return Math.max(right, rect.right - chartRect.left);
+            }, chartRect.width);
+            const exportWidth = Math.ceil(Math.max(chartRect.width, overflowRight + 24));
+            const exportHeight = Math.ceil(chartElement.scrollHeight + 12);
+            const dataUrl = await toPng(chartElement, {
               pixelRatio: 2,
               cacheBust: true,
-              backgroundColor: '#ffffff'
+              backgroundColor: '#ffffff',
+              width: exportWidth,
+              height: exportHeight
             });
             const link = document.createElement('a');
             link.download = 'gantt.png';
@@ -137,6 +149,7 @@ export default function App() {
           rows={rows}
           blocks={blocks}
           onReorderRows={reorderRows}
+          onUpdateRow={updateRow}
           onEditRow={(row) => {
             setEditingRow(row);
             setShowRowModal(true);
@@ -206,7 +219,7 @@ export default function App() {
             if (!editingRow) {
               return;
             }
-            if (!confirm(`行「${editingRow.row_title}」を削除します。関連ブロックも削除されます。`)) {
+            if (!confirm(`行「${editingRow.row_title}」を削除します。関連タスクも削除されます。`)) {
               return;
             }
             deleteRow(editingRow.id);
@@ -215,10 +228,13 @@ export default function App() {
           onSubmit={(payload) => {
             setError('');
             const duplicate = rows.some(
-              (row) => row.row_title === payload.row_title && (!editingRow || row.id !== editingRow.id)
+              (row) =>
+                row.row_title === payload.row_title &&
+                (row.row_title2 ?? '') === (payload.row_title2 ?? '') &&
+                (!editingRow || row.id !== editingRow.id)
             );
             if (duplicate) {
-              setError('同じグループ名の行が既に存在します');
+              setError('同じ行タイトル1/2の行が既に存在します');
               return;
             }
             if (editingRow) {
@@ -244,17 +260,21 @@ export default function App() {
             deleteBlock(editingBlock.block_id);
             closeBlockModal();
           }}
-          onSubmit={(payload) => {
+          onSubmit={(payload, options) => {
             setError('');
             if (editingBlock) {
               updateBlock(editingBlock.block_id, payload);
-            } else {
-              addBlock({
-                ...payload,
-                block_id: payload.block_id || `blk-${Date.now()}`
-              });
+              closeBlockModal();
+              return;
             }
-            closeBlockModal();
+
+            addBlock({
+              ...payload,
+              block_id: payload.block_id || 'blk-' + Date.now()
+            });
+            if (!options?.continueAdding) {
+              closeBlockModal();
+            }
           }}
         />
       )}
