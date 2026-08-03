@@ -3,6 +3,8 @@ export type ViewUnit = 'level' | 'custom' | 'level1' | 'level2' | 'level3';
 export type GanttRow = {
   id: string;
   row_title: string;
+  row_title2?: string;
+  row2_order?: string[];
   row_order: number;
 };
 
@@ -14,6 +16,7 @@ export type GanttBlock = {
   level2?: string;
   level3?: string;
   row_title: string;
+  row_title2?: string;
   start_date: string;
   end_date: string;
   custom_color?: string;
