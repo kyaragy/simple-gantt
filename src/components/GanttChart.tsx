@@ -57,17 +57,17 @@ type Props = {
   onEditBlock: (block: GanttBlock) => void;
 };
 
-const BLOCK_HEIGHT = 32;
+const BLOCK_HEIGHT = 28;
 const BLOCK_TOP_PADDING = 5;
 const BLOCK_BOTTOM_PADDING = 5;
-const BLOCK_ROW_GAP = 4;
-const HIERARCHY_GROUP_GAP = 10;
+const BLOCK_ROW_GAP = 8;
+const HIERARCHY_GROUP_GAP = 14;
+const HIERARCHY_LABEL_SPACE_PX = 10;
 const EMPTY_ROW_HEIGHT = 56;
-const HIERARCHY_BAND_VERTICAL_PADDING_PX = 10;
+const HIERARCHY_BAND_VERTICAL_PADDING_PX = 12;
 const HIERARCHY_BAND_HORIZONTAL_PADDING_PX = HIERARCHY_BAND_VERTICAL_PADDING_PX;
-const HIERARCHY_BAND_MIN_GAP_PX = 2;
-const HIERARCHY_ROW_EXTRA_TOP_PX = 6;
-const HIERARCHY_ROW_EXTRA_BOTTOM_PX = 6;
+const HIERARCHY_ROW_EXTRA_TOP_PX = 8;
+const HIERARCHY_ROW_EXTRA_BOTTOM_PX = 8;
 
 type PositionedBlock = {
   block: GanttBlock;
@@ -265,6 +265,9 @@ function layoutBlocks(
 
   sortedGroups.forEach((group, groupIndex) => {
     const groupStartTop = groupTop;
+    if (group.hierarchyKey) {
+      groupTop += HIERARCHY_LABEL_SPACE_PX;
+    }
     const localLaneEndIndexes: number[] = [];
     let visibleItemCount = 0;
     let minStartIndex = Number.POSITIVE_INFINITY;
@@ -335,7 +338,7 @@ function layoutBlocks(
         leftPercent,
         widthPercent,
         baseTop: groupStartTop,
-        baseBottom: groupStartTop + groupHeight
+        baseBottom: groupTop + groupHeight
       });
     }
     groupTop += groupHeight;
@@ -348,19 +351,9 @@ function layoutBlocks(
     groupTop + BLOCK_BOTTOM_PADDING
   );
 
-  let hierarchyBands = hierarchyBandRaw.map((band, index, arr) => {
-    const prev = index > 0 ? arr[index - 1] : null;
-    const next = index < arr.length - 1 ? arr[index + 1] : null;
-    const upperLimit = prev
-      ? ((prev.baseBottom + band.baseTop) / 2) + HIERARCHY_BAND_MIN_GAP_PX / 2
-      : 0;
-    const lowerLimit = next
-      ? ((band.baseBottom + next.baseTop) / 2) - HIERARCHY_BAND_MIN_GAP_PX / 2
-      : rowHeight;
-
-    const top = Math.max(upperLimit, band.baseTop - HIERARCHY_BAND_VERTICAL_PADDING_PX);
-    const bottom = Math.min(lowerLimit, band.baseBottom + HIERARCHY_BAND_VERTICAL_PADDING_PX);
-    const safeBottom = Math.max(bottom, top + 1);
+  let hierarchyBands = hierarchyBandRaw.map((band) => {
+    const top = Math.max(0, band.baseTop - HIERARCHY_BAND_VERTICAL_PADDING_PX);
+    const bottom = band.baseBottom + HIERARCHY_BAND_VERTICAL_PADDING_PX;
 
     return {
       key: band.key,
@@ -368,7 +361,7 @@ function layoutBlocks(
       leftPercent: band.leftPercent,
       widthPercent: band.widthPercent,
       top,
-      height: safeBottom - top
+      height: Math.max(bottom - top, 1)
     };
   });
 

@@ -21,6 +21,7 @@ const CSV_EXPORT_COLUMNS = [
   'block_label',
   'start_date',
   'end_date',
+  'effort_days',
   'block_id',
   'custom_color',
   'note',
@@ -72,6 +73,7 @@ export function parseCsvToState(text: string): CsvImportResult {
     }
 
     const progressNum = record.progress ? Number(record.progress) : undefined;
+    const effortDaysNum = record.effort_days ? Number(record.effort_days) : undefined;
 
     return {
       block_id: record.block_id?.trim() || `blk-${Date.now()}-${idx + 1}`,
@@ -90,6 +92,7 @@ export function parseCsvToState(text: string): CsvImportResult {
       row_title2: record.row_title2?.trim() || record.row2?.trim() || undefined,
       start_date: start,
       end_date: end,
+      effort_days: Number.isFinite(effortDaysNum as number) ? effortDaysNum : undefined,
       custom_color: record.custom_color?.trim() || undefined,
       note: record.note?.trim() || undefined,
       progress: Number.isFinite(progressNum as number) ? progressNum : undefined
