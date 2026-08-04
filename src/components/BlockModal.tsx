@@ -1,14 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GanttBlock, GanttRow } from '../types';
 import { COLOR_PALETTE } from '../utils/color';
+import { addJapaneseBusinessDays } from '../utils/japanHolidays';
 
 type Props = {
   initial?: GanttBlock | null;
   rows: GanttRow[];
   onClose: () => void;
   onSubmit: (payload: GanttBlock, options?: { continueAdding?: boolean }) => void;
+  onAddRow?: (rowTitle: string) => boolean;
   onDelete?: () => void;
 };
+
+
+function normalizeInitialBlock(initial: GanttBlock): GanttBlock {
+  return {
+    ...initial,
+    effort_days: initial.effort_days ?? 1,
+    level:
+      initial.level ??
+      initial.level1?.trim() ??
+      initial.level2?.trim() ??
+      initial.level3?.trim() ??
+      ''
+  };
+}
 
 function emptyBlock(rows: GanttRow[]): GanttBlock {
   const fallback = rows[0];
@@ -19,6 +35,7 @@ function emptyBlock(rows: GanttRow[]): GanttBlock {
     row_title: fallback?.row_title ?? '新規行',
     start_date: today,
     end_date: today,
+    effort_days: 1,
     level: '',
     custom_color: COLOR_PALETTE[0],
     note: '',
@@ -26,35 +43,62 @@ function emptyBlock(rows: GanttRow[]): GanttBlock {
   };
 }
 
-export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props) {
-  const [draft, setDraft] = useState<GanttBlock>(emptyBlock(rows));
+export function BlockModal({ initial, rows, onClose, onSubmit, onAddRow, onDelete }: Props) {
+  const [draft, setDraft] = useState<GanttBlock>(() =>
+    initial ? normalizeInitialBlock(initial) : emptyBlock(rows)
+  );
+  const [autoEndDate, setAutoEndDate] = useState(!initial);
+  const [isAddingRow, setIsAddingRow] = useState(false);
+  const [newRowTitle, setNewRowTitle] = useState('');
   const taskNameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!initial) {
-      setDraft(emptyBlock(rows));
+    if (initial) {
+      setAutoEndDate(false);
+      setDraft(normalizeInitialBlock(initial));
       return;
     }
-    setDraft({
-      ...initial,
-      level:
-        initial.level ??
-        initial.level1?.trim() ??
-        initial.level2?.trim() ??
-        initial.level3?.trim() ??
-        ''
-    });
+    setDraft(emptyBlock(rows));
+    setAutoEndDate(true);
   }, [initial, rows]);
 
   const rowTitles = useMemo(() => rows.map((row) => row.row_title), [rows]);
+
+  useEffect(() => {
+    if (initial || !autoEndDate || !draft.start_date || !draft.effort_days) {
+      return;
+    }
+    const calculatedEndDate = addJapaneseBusinessDays(draft.start_date, draft.effort_days);
+    setDraft((current) =>
+      current.end_date === calculatedEndDate ? current : { ...current, end_date: calculatedEndDate }
+    );
+  }, [autoEndDate, draft.start_date, draft.effort_days, initial]);
+
+  const handleAddRow = () => {
+    const normalizedTitle = newRowTitle.trim();
+    if (!normalizedTitle) {
+      alert('追加する行名を入力してください');
+      return;
+    }
+    if (!onAddRow?.(normalizedTitle)) {
+      return;
+    }
+    setDraft({ ...draft, row_title: normalizedTitle });
+    setNewRowTitle('');
+    setIsAddingRow(false);
+  };
 
   const submitDraft = (continueAdding = false) => {
     if (!draft.block_label.trim()) {
       alert('タスク名は必須です');
       return;
     }
+    if (!draft.effort_days || draft.effort_days < 1) {
+      alert('工数は1以上で入力してください');
+      return;
+    }
     if (draft.end_date < draft.start_date) {
-      alert('終了日は開始日以降にしてください');
+      alert('終了予定日は開始日以降にしてください');
       return;
     }
 
@@ -89,16 +133,44 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props
         <div className="grid-2 block-form">
           <label>
             行名
-            <select
-              value={draft.row_title}
-              onChange={(e) => setDraft({ ...draft, row_title: e.target.value })}
-            >
-              {rowTitles.map((title) => (
-                <option key={title} value={title}>
-                  {title}
-                </option>
-              ))}
-            </select>
+            {isAddingRow ? (
+              <div className="inline-add-row">
+                <input
+                  value={newRowTitle}
+                  onChange={(e) => setNewRowTitle(e.target.value)}
+                  placeholder="新しい行名"
+                  autoFocus
+                />
+                <button type="button" onClick={handleAddRow}>追加</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddingRow(false);
+                    setNewRowTitle('');
+                  }}
+                >
+                  戻る
+                </button>
+              </div>
+            ) : (
+              <select
+                value={draft.row_title}
+                onChange={(e) => {
+                  if (e.target.value === '__add-row__') {
+                    setIsAddingRow(true);
+                    return;
+                  }
+                  setDraft({ ...draft, row_title: e.target.value });
+                }}
+              >
+                {rowTitles.map((title) => (
+                  <option key={title} value={title}>
+                    {title}
+                  </option>
+                ))}
+                {!initial && <option value="__add-row__">新しい行を追加...</option>}
+              </select>
+            )}
           </label>
 
           <label>
@@ -154,12 +226,47 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onDelete }: Props
           </label>
 
           <label>
-            終了日
+            工数（人日）
+            <input
+              type="number"
+              min={1}
+              step={1}
+              value={draft.effort_days ?? 1}
+              onChange={(e) => setDraft({ ...draft, effort_days: Number(e.target.value) })}
+            />
+          </label>
+
+          <label>
+            <span className="field-label-row">
+              終了予定日
+              <span
+                className="info-badge"
+                tabIndex={0}
+                aria-label="開始日と工数から、土日と日本の祝日を除いた営業日で自動設定"
+              >
+                i
+              </span>
+            </span>
             <input
               type="date"
               value={draft.end_date}
-              onChange={(e) => setDraft({ ...draft, end_date: e.target.value })}
+              onChange={(e) => {
+                setAutoEndDate(false);
+                setDraft({ ...draft, end_date: e.target.value });
+              }}
             />
+          </label>
+
+          <label className="auto-end-toggle-label">
+            自動計算
+            <div className="checkbox-field">
+              <input
+                type="checkbox"
+                checked={autoEndDate}
+                onChange={(e) => setAutoEndDate(e.target.checked)}
+              />
+              営業日で終了予定日を設定
+            </div>
           </label>
 
           <label>

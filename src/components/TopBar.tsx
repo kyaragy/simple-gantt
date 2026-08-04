@@ -14,6 +14,7 @@ type Props = {
   onResetPeriod: () => void;
   onAddRow: () => void;
   onAddBlock: () => void;
+  onClearAll: () => void;
   onImportCsv: () => void;
   onExportCsv: () => void;
   onExportJson: () => void;
@@ -35,6 +36,7 @@ export function TopBar({
   onResetPeriod,
   onAddRow,
   onAddBlock,
+  onClearAll,
   onImportCsv,
   onExportCsv,
   onExportJson,
@@ -47,6 +49,7 @@ export function TopBar({
     <div className="topbar">
       <button onClick={onAddRow}>行追加</button>
       <button onClick={onAddBlock}>タスク追加</button>
+      <button className="danger-button" onClick={onClearAll}>全削除</button>
       <button onClick={onImportCsv}>CSVインポート</button>
       <button onClick={onExportCsv}>CSVエクスポート</button>
       <button onClick={onExportJson}>JSON保存</button>

@@ -91,6 +91,17 @@ export default function App() {
           setEditingBlock(null);
           setShowBlockModal(true);
         }}
+        onClearAll={() => {
+          setError('');
+          if (!confirm('すべての行とタスクを削除して、空の状態から作成しますか？')) {
+            return;
+          }
+          setAllData([], []);
+          setPeriodStartWeek('');
+          setPeriodEndWeek('');
+          closeRowModal();
+          closeBlockModal();
+        }}
         onImportCsv={() => csvInputRef.current?.click()}
         onExportCsv={() => {
           const csv = exportStateToCsv(rows, blocks);
@@ -253,6 +264,16 @@ export default function App() {
           rows={rows}
           initial={editingBlock}
           onClose={closeBlockModal}
+          onAddRow={(rowTitle) => {
+            setError('');
+            if (rows.some((row) => row.row_title === rowTitle)) {
+              setError('同じ行名が既に存在します');
+              return false;
+            }
+            const maxOrder = rows.reduce((max, row) => Math.max(max, row.row_order), 0);
+            addRow({ row_title: rowTitle, row_order: maxOrder + 1 });
+            return true;
+          }}
           onDelete={() => {
             if (!editingBlock) {
               return;

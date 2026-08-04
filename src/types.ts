@@ -19,6 +19,7 @@ export type GanttBlock = {
   row_title2?: string;
   start_date: string;
   end_date: string;
+  effort_days?: number;
   custom_color?: string;
   note?: string;
   progress?: number;
