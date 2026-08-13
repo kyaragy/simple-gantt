@@ -1,16 +1,13 @@
 import type { GanttBlock } from '../types';
 
 export const COLOR_PALETTE = [
-  '#7c3aed',
-  '#1d4ed8',
-  '#0ea5e9',
-  '#22c55e',
-  '#a3e635',
-  '#fde68a',
-  '#92400e',
-  '#fdba74',
-  '#ec4899',
-  '#ef4444'
+  '#93c5fd', // 青
+  '#5eead4', // 青緑
+  '#bef264', // 黄緑
+  '#fde047', // 黄
+  '#fdba74', // 橙
+  '#fca5a5', // 赤
+  '#c4b5fd' // 紫
 ];
 
 export function resolveBlockColor(block: GanttBlock): string {

@@ -14,21 +14,6 @@ const REQUIRED_FIELDS = [
   'end_date'
 ] as const;
 
-const CSV_EXPORT_COLUMNS = [
-  'row_title',
-  'block_group',
-  'block_label',
-  'start_date',
-  'end_date',
-  'effort_days',
-  'assignee',
-  'block_id',
-  'custom_color',
-  'note',
-  'progress',
-  'row_order'
-] as const;
-
 const TSV_EXPORT_COLUMNS = [
   '行タイトル',
   'グループ',
@@ -37,7 +22,6 @@ const TSV_EXPORT_COLUMNS = [
   '終了日',
   '工数(日)',
   '担当者',
-  'タスクID',
   '色',
   '備考',
   '進捗(%)',
@@ -53,7 +37,6 @@ const HEADER_ALIASES: Record<string, string> = {
   '工数(日)': 'effort_days',
   '工数': 'effort_days',
   '担当者': 'assignee',
-  'タスクID': 'block_id',
   '色': 'custom_color',
   '備考': 'note',
   '進捗(%)': 'progress',
@@ -162,26 +145,6 @@ export function parseCsvToState(text: string): CsvImportResult {
   return { rows, blocks };
 }
 
-export function exportStateToCsv(rows: GanttRow[], blocks: GanttBlock[]): string {
-  const rowOrderMap = new Map(rows.map((row) => [row.row_title, row.row_order]));
-
-  const data = blocks.map((block) => {
-    const rec: Record<string, string | number> = {};
-    for (const column of CSV_EXPORT_COLUMNS) {
-      if (column === 'row_order') {
-        rec.row_order = rowOrderMap.get(block.row_title) ?? '';
-      } else if (column === 'block_group') {
-        rec.block_group = block.level ?? '';
-      } else {
-        rec[column] = (block[column as keyof GanttBlock] as string | number | undefined) ?? '';
-      }
-    }
-    return rec;
-  });
-
-  return Papa.unparse(data, { columns: [...CSV_EXPORT_COLUMNS] });
-}
-
 /** Excel にそのまま貼り付けられる、日本語見出し付きの TSV。 */
 export function exportStateToTsv(rows: GanttRow[], blocks: GanttBlock[]): string {
   const rowOrderMap = new Map(rows.map((row) => [row.row_title, row.row_order]));
@@ -193,7 +156,6 @@ export function exportStateToTsv(rows: GanttRow[], blocks: GanttBlock[]): string
     '終了日': block.end_date,
     '工数(日)': block.effort_days ?? '',
     '担当者': block.assignee ?? '',
-    'タスクID': block.block_id,
     '色': block.custom_color ?? '',
     '備考': block.note ?? '',
     '進捗(%)': block.progress ?? '',
