@@ -28,16 +28,11 @@ import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import type { GanttBlock, GanttRow, ViewUnit } from '../types';
 import { resolveBlockColor } from '../utils/color';
+import { isJapaneseHoliday } from '../utils/japanHolidays';
 
 type DisplayRow = {
   id: string;
-  parentRowId?: string;
-  childKey?: string;
-  isFirstChild?: boolean;
-  isLastChild?: boolean;
   label: string;
-  label2?: string;
-  showPrimaryLabel?: boolean;
   blocks: GanttBlock[];
   sourceRow?: GanttRow;
 };
@@ -52,7 +47,6 @@ type Props = {
   rows: GanttRow[];
   blocks: GanttBlock[];
   onReorderRows: (rows: GanttRow[]) => void;
-  onUpdateRow: (id: string, patch: Partial<GanttRow>) => void;
   onEditRow: (row: GanttRow) => void;
   onEditBlock: (block: GanttBlock) => void;
 };
@@ -61,10 +55,10 @@ const BLOCK_HEIGHT = 28;
 const BLOCK_TOP_PADDING = 5;
 const BLOCK_BOTTOM_PADDING = 5;
 const BLOCK_ROW_GAP = 8;
-const HIERARCHY_GROUP_GAP = 14;
-const HIERARCHY_LABEL_SPACE_PX = 10;
+const GROUP_VISUAL_GAP_PX = 10;
+const HIERARCHY_LABEL_SPACE_PX = 4;
 const EMPTY_ROW_HEIGHT = 56;
-const HIERARCHY_BAND_VERTICAL_PADDING_PX = 12;
+const HIERARCHY_BAND_VERTICAL_PADDING_PX = 6;
 const HIERARCHY_BAND_HORIZONTAL_PADDING_PX = HIERARCHY_BAND_VERTICAL_PADDING_PX;
 const HIERARCHY_ROW_EXTRA_TOP_PX = 8;
 const HIERARCHY_ROW_EXTRA_BOTTOM_PX = 8;
@@ -343,7 +337,10 @@ function layoutBlocks(
     }
     groupTop += groupHeight;
     if (groupIndex < sortedGroups.length - 1) {
-      groupTop += HIERARCHY_GROUP_GAP;
+      const nextGroup = sortedGroups[groupIndex + 1];
+      const currentPadding = group.hierarchyKey ? HIERARCHY_BAND_VERTICAL_PADDING_PX : 0;
+      const nextPadding = nextGroup.hierarchyKey ? HIERARCHY_BAND_VERTICAL_PADDING_PX : 0;
+      groupTop += GROUP_VISUAL_GAP_PX + currentPadding + nextPadding;
     }
   });
   let rowHeight = Math.max(
@@ -385,7 +382,7 @@ function SortableRow({
   visibleDayCount,
   todayLinePercent,
   showTodayLine,
-  weekendColumnIndexes,
+  shadedColumnIndexes,
   showWeekendColumns,
   onEditRow,
   onEditBlock,
@@ -396,7 +393,7 @@ function SortableRow({
   visibleDayCount: number;
   todayLinePercent: number | null;
   showTodayLine: boolean;
-  weekendColumnIndexes: number[];
+  shadedColumnIndexes: number[];
   showWeekendColumns: boolean;
   onEditRow: (row: GanttRow) => void;
   onEditBlock: (block: GanttBlock) => void;
@@ -418,29 +415,14 @@ function SortableRow({
         opacity: isDragging ? 0.7 : 1
       }}
     >
-      <div className={`row-title-cell${row.label2 !== undefined && !row.isLastChild ? ' row-title-cell-grouped' : ''}`}>
+      <div className="row-title-cell">
         {showRowActions && (
           <button className="drag-handle" aria-label="row drag handle" {...attributes} {...listeners}>
             ≡
           </button>
         )}
         <div className="row-main">
-          {row.label2 !== undefined ? (
-            <div className="row-label-stacked">
-              {row.showPrimaryLabel && (
-                <div className="row-label-primary">
-                  {showRowActions && row.sourceRow ? (
-                    <button className="row-label-button" onClick={() => onEditRow(row.sourceRow!)}>
-                      {row.label}
-                    </button>
-                  ) : (
-                    row.label
-                  )}
-                </div>
-              )}
-              <div className="row-label-secondary">・{row.label2}</div>
-            </div>
-          ) : showRowActions && row.sourceRow ? (
+          {showRowActions && row.sourceRow ? (
             <button className="row-label-button" onClick={() => onEditRow(row.sourceRow!)}>
               {row.label}
             </button>
@@ -477,10 +459,9 @@ function SortableRow({
               aria-hidden="true"
             />
           )}
-          {showWeekendColumns &&
-            weekendColumnIndexes.map((index) => (
+          {shadedColumnIndexes.map((index) => (
               <div
-                key={`${row.id}-weekend-${index}`}
+                key={`${row.id}-shaded-${index}`}
                 className="weekend-column"
                 style={{
                   left: `${(index / visibleDayCount) * 100}%`,
@@ -501,7 +482,7 @@ function SortableRow({
                 className="gantt-block"
                 style={{
                   left: `${leftPercent}%`,
-                  width: `calc(${widthPercent}% - 4px)`,
+                  width: `${widthPercent}%`,
                   top,
                   background: progressBackground
                 }}
@@ -528,7 +509,6 @@ export function GanttChart({
   rows,
   blocks,
   onReorderRows,
-  onUpdateRow,
   onEditRow,
   onEditBlock
 }: Props) {
@@ -539,72 +519,14 @@ export function GanttChart({
     [rows]
   );
 
-  const hasSecondaryRows = useMemo(
-    () =>
-      viewUnit === 'custom' &&
-      orderedRows.some((row) =>
-        (row.row_title2 && row.row_title2.trim()) ||
-        blocks.some((block) => block.row_title === row.row_title && block.row_title2?.trim())
-      ),
-    [blocks, orderedRows, viewUnit]
-  );
-
   const displayRows = useMemo<DisplayRow[]>(() => {
     if (viewUnit === 'custom') {
-      const splitRows: DisplayRow[] = [];
-      for (const row of orderedRows) {
-        const rowBlocks = blocks.filter((b) => b.row_title === row.row_title);
-        const rowSecondaryTitle = row.row_title2?.trim() || '';
-        const hasRow2 = Boolean(rowSecondaryTitle) || rowBlocks.some((block) => block.row_title2?.trim());
-        if (!hasRow2) {
-          splitRows.push({
-            id: row.id,
-            parentRowId: row.id,
-            childKey: '',
-            isFirstChild: true,
-            isLastChild: true,
-            label: row.row_title,
-            blocks: rowBlocks,
-            sourceRow: row,
-            showPrimaryLabel: true
-          });
-          continue;
-        }
-
-        const grouped = new Map<string, GanttBlock[]>();
-        for (const block of rowBlocks) {
-          const key = block.row_title2?.trim() || '';
-          const arr = grouped.get(key) ?? [];
-          arr.push(block);
-          grouped.set(key, arr);
-        }
-        const keysFromData = Array.from(grouped.keys());
-        if (rowSecondaryTitle && !keysFromData.includes(rowSecondaryTitle)) {
-          keysFromData.push(rowSecondaryTitle);
-        }
-        const prioritizedKeys = (row.row2_order ?? []).filter((key) => keysFromData.includes(key));
-        const orderedKeys = [
-          ...prioritizedKeys,
-          ...keysFromData.filter((key) => !prioritizedKeys.includes(key))
-        ];
-
-        orderedKeys.forEach((row2, index) => {
-          const list = grouped.get(row2) ?? [];
-          splitRows.push({
-            id: `${row.id}::${index}`,
-            parentRowId: row.id,
-            childKey: row2,
-            isFirstChild: index === 0,
-            isLastChild: index === orderedKeys.length - 1,
-            label: row.row_title,
-            label2: row2 || '',
-            showPrimaryLabel: index === 0,
-            blocks: list,
-            sourceRow: index === 0 ? row : undefined
-          });
-        });
-      }
-      return splitRows;
+      return orderedRows.map((row) => ({
+        id: row.id,
+        label: row.row_title,
+        blocks: blocks.filter((block) => block.row_title === row.row_title),
+        sourceRow: row
+      }));
     }
     const grouped = new Map<string, GanttBlock[]>();
     for (const block of blocks) {
@@ -674,15 +596,12 @@ export function GanttChart({
     }
     return [timelineStart];
   }, [allDays, showWeekendColumns, timelineStart]);
-  const weekendColumnIndexes = useMemo(() => {
-    if (!showWeekendColumns) {
-      return [];
-    }
+  const shadedColumnIndexes = useMemo(() => {
     return visibleDays
       .map((day, index) => ({ day, index }))
-      .filter(({ day }) => !isWeekday(day))
+      .filter(({ day }) => !isWeekday(day) || isJapaneseHoliday(day))
       .map(({ index }) => index);
-  }, [showWeekendColumns, visibleDays]);
+  }, [visibleDays]);
 
   const visibleDayCount = visibleDays.length;
   const dayIndexMap = useMemo(
@@ -801,35 +720,12 @@ export function GanttChart({
     if (!activeDisplay || !overDisplay) {
       return;
     }
-    const activeParentId = activeDisplay.parentRowId ?? activeDisplay.id;
-    const overParentId = overDisplay.parentRowId ?? overDisplay.id;
-
-    if (activeParentId !== overParentId) {
-      if (!activeDisplay.isFirstChild || !overDisplay.isFirstChild) {
-        return;
-      }
-      const oldIndex = orderedRows.findIndex((row) => row.id === activeParentId);
-      const newIndex = orderedRows.findIndex((row) => row.id === overParentId);
-      if (oldIndex < 0 || newIndex < 0) {
-        return;
-      }
-      onReorderRows(arrayMove(orderedRows, oldIndex, newIndex));
-      return;
-    }
-
-    const siblingRows = displayRows.filter((row) => (row.parentRowId ?? row.id) === activeParentId);
-    if (siblingRows.length <= 1) {
-      return;
-    }
-    const oldIndex = siblingRows.findIndex((row) => row.id === activeDisplay.id);
-    const newIndex = siblingRows.findIndex((row) => row.id === overDisplay.id);
+    const oldIndex = orderedRows.findIndex((row) => row.id === activeDisplay.id);
+    const newIndex = orderedRows.findIndex((row) => row.id === overDisplay.id);
     if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) {
       return;
     }
-    const reordered = arrayMove(siblingRows, oldIndex, newIndex)
-      .map((row) => row.childKey ?? '')
-      .filter((key) => key.trim().length > 0);
-    onUpdateRow(activeParentId, { row2_order: reordered });
+    onReorderRows(arrayMove(orderedRows, oldIndex, newIndex));
   };
 
   return (
@@ -889,7 +785,7 @@ export function GanttChart({
                 visibleDayCount={visibleDayCount}
                 todayLinePercent={todayLinePercent}
                 showTodayLine={showTodayLine}
-                weekendColumnIndexes={weekendColumnIndexes}
+                shadedColumnIndexes={shadedColumnIndexes}
                 showWeekendColumns={showWeekendColumns}
                 onEditRow={onEditRow}
                 onEditBlock={onEditBlock}

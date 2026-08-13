@@ -6,7 +6,7 @@ import { RowModal } from './components/RowModal';
 import { TopBar } from './components/TopBar';
 import { useGanttStore } from './store/useGanttStore';
 import type { GanttBlock, GanttRow } from './types';
-import { exportStateToCsv, parseCsvToState } from './utils/csv';
+import { exportStateToCsv, exportStateToTsv, parseCsvToState } from './utils/csv';
 
 function downloadText(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type });
@@ -16,6 +16,21 @@ function downloadText(filename: string, content: string, type: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  textarea.remove();
 }
 
 export default function App() {
@@ -43,9 +58,10 @@ export default function App() {
   const [showRowModal, setShowRowModal] = useState(false);
   const [editingBlock, setEditingBlock] = useState<GanttBlock | null>(null);
   const [showBlockModal, setShowBlockModal] = useState(false);
+  const [showPasteModal, setShowPasteModal] = useState(false);
+  const [pastedWbs, setPastedWbs] = useState('');
 
   const csvInputRef = useRef<HTMLInputElement | null>(null);
-  const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const chartRef = useRef<HTMLDivElement | null>(null);
 
   const closeRowModal = () => {
@@ -107,14 +123,20 @@ export default function App() {
           const csv = exportStateToCsv(rows, blocks);
           downloadText('gantt-export.csv', `\uFEFF${csv}`, 'text/csv;charset=utf-8;');
         }}
-        onExportJson={() => {
-          downloadText(
-            'gantt-export.json',
-            JSON.stringify({ rows, blocks, viewUnit }, null, 2),
-            'application/json;charset=utf-8;'
-          );
+        onPasteWbs={() => {
+          setError('');
+          setPastedWbs('');
+          setShowPasteModal(true);
         }}
-        onImportJson={() => jsonInputRef.current?.click()}
+        onCopyWbs={async () => {
+          try {
+            await copyText(exportStateToTsv(rows, blocks));
+            setError('');
+            alert('Excel貼り付け用の表をコピーしました。Excelで貼り付けてください。');
+          } catch {
+            setError('クリップボードへのコピーに失敗しました');
+          }
+        }}
         onExportPng={async () => {
           if (!chartRef.current) {
             return;
@@ -160,7 +182,6 @@ export default function App() {
           rows={rows}
           blocks={blocks}
           onReorderRows={reorderRows}
-          onUpdateRow={updateRow}
           onEditRow={(row) => {
             setEditingRow(row);
             setShowRowModal(true);
@@ -194,34 +215,6 @@ export default function App() {
         }}
       />
 
-      <input
-        ref={jsonInputRef}
-        type="file"
-        accept=".json,application/json"
-        style={{ display: 'none' }}
-        onChange={async (e) => {
-          setError('');
-          const file = e.target.files?.[0];
-          e.currentTarget.value = '';
-          if (!file) {
-            return;
-          }
-          try {
-            const text = await file.text();
-            const parsed = JSON.parse(text) as {
-              rows?: GanttRow[];
-              blocks?: GanttBlock[];
-            };
-            if (!Array.isArray(parsed.rows) || !Array.isArray(parsed.blocks)) {
-              throw new Error('JSON形式が不正です (rows, blocks が必要)');
-            }
-            setAllData(parsed.rows, parsed.blocks);
-          } catch (err) {
-            setError(err instanceof Error ? err.message : 'JSON読み込みに失敗しました');
-          }
-        }}
-      />
-
       {showRowModal && (
         <RowModal
           initial={editingRow}
@@ -241,7 +234,6 @@ export default function App() {
             const duplicate = rows.some(
               (row) =>
                 row.row_title === payload.row_title &&
-                (row.row_title2 ?? '') === (payload.row_title2 ?? '') &&
                 (!editingRow || row.id !== editingRow.id)
             );
             if (duplicate) {
@@ -298,6 +290,45 @@ export default function App() {
             }
           }}
         />
+      )}
+
+      {showPasteModal && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="paste-wbs-title">
+          <div className="modal wide">
+            <h3 id="paste-wbs-title">Excel WBSを貼り付け</h3>
+            <p className="paste-help">
+              Excelで見出しを含む範囲をコピーして、ここに貼り付けてください。タブ区切り（TSV）として読み込みます。読み込むと現在の行とタスクは置き換わります。
+            </p>
+            <p className="paste-help">
+              対応見出し: 行タイトル、グループ、タスク名、開始日、終了日、工数(日)、タスクID、色、備考、進捗(%)、行順（英語のCSV見出しも可）
+            </p>
+            <textarea
+              className="paste-textarea"
+              autoFocus
+              value={pastedWbs}
+              onChange={(e) => setPastedWbs(e.target.value)}
+              placeholder={'行タイトル1\tタスク名\t開始日\t終了日\n設計\t基本設計\t2026-08-01\t2026-08-08'}
+            />
+            <div className="modal-actions">
+              <button onClick={() => setShowPasteModal(false)}>キャンセル</button>
+              <button
+                className="primary"
+                onClick={() => {
+                  try {
+                    const state = parseCsvToState(pastedWbs);
+                    setAllData(state.rows, state.blocks);
+                    setShowPasteModal(false);
+                    setError('');
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : '貼り付けたWBSを読み込めませんでした');
+                  }
+                }}
+              >
+                ガントに反映
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
