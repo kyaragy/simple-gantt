@@ -4,17 +4,15 @@ import type { GanttRow } from '../types';
 type Props = {
   initial?: GanttRow | null;
   onClose: () => void;
-  onSubmit: (payload: { row_title: string; row_title2?: string }) => void;
+  onSubmit: (payload: { row_title: string }) => void;
   onDelete?: () => void;
 };
 
 export function RowModal({ initial, onClose, onSubmit, onDelete }: Props) {
   const [rowTitle, setRowTitle] = useState('');
-  const [rowTitle2, setRowTitle2] = useState('');
 
   useEffect(() => {
     setRowTitle(initial?.row_title ?? '');
-    setRowTitle2(initial?.row_title2 ?? '');
   }, [initial]);
 
   return (
@@ -41,10 +39,7 @@ export function RowModal({ initial, onClose, onSubmit, onDelete }: Props) {
                 alert('行名は必須です');
                 return;
               }
-              onSubmit({
-                row_title: normalizedTitle,
-                row_title2: undefined
-              });
+              onSubmit({ row_title: normalizedTitle });
             }}
           >
             保存

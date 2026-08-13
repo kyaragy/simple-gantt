@@ -36,6 +36,7 @@ function emptyBlock(rows: GanttRow[]): GanttBlock {
     start_date: today,
     end_date: today,
     effort_days: 1,
+    assignee: '',
     level: '',
     custom_color: COLOR_PALETTE[0],
     note: '',
@@ -109,8 +110,7 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onAddRow, onDelet
         level: draft.level?.trim() || undefined,
         level1: undefined,
         level2: undefined,
-        level3: undefined,
-        row_title2: undefined
+        level3: undefined
       },
       { continueAdding }
     );
@@ -277,6 +277,15 @@ export function BlockModal({ initial, rows, onClose, onSubmit, onAddRow, onDelet
               max={100}
               value={draft.progress ?? 0}
               onChange={(e) => setDraft({ ...draft, progress: Number(e.target.value) })}
+            />
+          </label>
+
+          <label>
+            担当者
+            <input
+              value={draft.assignee ?? ''}
+              onChange={(e) => setDraft({ ...draft, assignee: e.target.value })}
+              placeholder="例: 山田 太郎"
             />
           </label>
         </div>

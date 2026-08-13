@@ -17,8 +17,8 @@ type Props = {
   onClearAll: () => void;
   onImportCsv: () => void;
   onExportCsv: () => void;
-  onExportJson: () => void;
-  onImportJson: () => void;
+  onPasteWbs: () => void;
+  onCopyWbs: () => void;
   onExportPng: () => void;
 };
 
@@ -39,8 +39,8 @@ export function TopBar({
   onClearAll,
   onImportCsv,
   onExportCsv,
-  onExportJson,
-  onImportJson,
+  onPasteWbs,
+  onCopyWbs,
   onExportPng
 }: Props) {
   const normalizedViewUnit = viewUnit === 'custom' ? 'custom' : 'level';
@@ -52,8 +52,8 @@ export function TopBar({
       <button className="danger-button" onClick={onClearAll}>全削除</button>
       <button onClick={onImportCsv}>CSVインポート</button>
       <button onClick={onExportCsv}>CSVエクスポート</button>
-      <button onClick={onExportJson}>JSON保存</button>
-      <button onClick={onImportJson}>JSON読み込み</button>
+      <button onClick={onPasteWbs}>Excel貼り付け</button>
+      <button onClick={onCopyWbs}>Excel用コピー</button>
       <button onClick={onExportPng}>PNG出力</button>
       <button onClick={onToggleWeekendColumns}>
         土日列: {showWeekendColumns ? '表示' : '非表示'}

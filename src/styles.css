@@ -288,7 +288,7 @@ h1 {
 
 .hierarchy-band-label {
   position: absolute;
-  top: 2px;
+  top: -7px;
   left: 8px;
   font-size: 11px;
   line-height: 1;
@@ -399,6 +399,21 @@ h1 {
 
 .modal h3 {
   margin: 0;
+}
+
+.paste-help {
+  margin: 0;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.paste-textarea {
+  width: 100%;
+  min-height: 260px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
 }
 
 .modal label {
