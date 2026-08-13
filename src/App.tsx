@@ -6,17 +6,7 @@ import { RowModal } from './components/RowModal';
 import { TopBar } from './components/TopBar';
 import { useGanttStore } from './store/useGanttStore';
 import type { GanttBlock, GanttRow } from './types';
-import { exportStateToCsv, exportStateToTsv, parseCsvToState } from './utils/csv';
-
-function downloadText(filename: string, content: string, type: string) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
+import { exportStateToTsv, parseCsvToState } from './utils/csv';
 
 async function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -61,7 +51,6 @@ export default function App() {
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pastedWbs, setPastedWbs] = useState('');
 
-  const csvInputRef = useRef<HTMLInputElement | null>(null);
   const chartRef = useRef<HTMLDivElement | null>(null);
 
   const closeRowModal = () => {
@@ -117,11 +106,6 @@ export default function App() {
           setPeriodEndWeek('');
           closeRowModal();
           closeBlockModal();
-        }}
-        onImportCsv={() => csvInputRef.current?.click()}
-        onExportCsv={() => {
-          const csv = exportStateToCsv(rows, blocks);
-          downloadText('gantt-export.csv', `\uFEFF${csv}`, 'text/csv;charset=utf-8;');
         }}
         onPasteWbs={() => {
           setError('');
@@ -192,28 +176,6 @@ export default function App() {
           }}
         />
       </div>
-
-      <input
-        ref={csvInputRef}
-        type="file"
-        accept=".csv,text/csv"
-        style={{ display: 'none' }}
-        onChange={async (e) => {
-          setError('');
-          const file = e.target.files?.[0];
-          e.currentTarget.value = '';
-          if (!file) {
-            return;
-          }
-          try {
-            const text = await file.text();
-            const state = parseCsvToState(text);
-            setAllData(state.rows, state.blocks);
-          } catch (err) {
-            setError(err instanceof Error ? err.message : 'CSVインポートに失敗しました');
-          }
-        }}
-      />
 
       {showRowModal && (
         <RowModal
@@ -300,7 +262,7 @@ export default function App() {
               Excelで見出しを含む範囲をコピーして、ここに貼り付けてください。タブ区切り（TSV）として読み込みます。読み込むと現在の行とタスクは置き換わります。
             </p>
             <p className="paste-help">
-              対応見出し: 行タイトル、グループ、タスク名、開始日、終了日、工数(日)、タスクID、色、備考、進捗(%)、行順（英語のCSV見出しも可）
+              対応見出し: 行タイトル、グループ、タスク名、開始日、終了日、工数(日)、担当者、色、備考、進捗(%)、行順（英語のCSV見出しも可）
             </p>
             <textarea
               className="paste-textarea"

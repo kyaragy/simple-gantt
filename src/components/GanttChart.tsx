@@ -55,11 +55,9 @@ const BLOCK_HEIGHT = 28;
 const BLOCK_TOP_PADDING = 5;
 const BLOCK_BOTTOM_PADDING = 5;
 const BLOCK_ROW_GAP = 8;
-const GROUP_VISUAL_GAP_PX = 10;
 const HIERARCHY_LABEL_SPACE_PX = 4;
 const EMPTY_ROW_HEIGHT = 56;
 const HIERARCHY_BAND_VERTICAL_PADDING_PX = 6;
-const HIERARCHY_BAND_HORIZONTAL_PADDING_PX = HIERARCHY_BAND_VERTICAL_PADDING_PX;
 const HIERARCHY_ROW_EXTRA_TOP_PX = 8;
 const HIERARCHY_ROW_EXTRA_BOTTOM_PX = 8;
 
@@ -255,9 +253,22 @@ function layoutBlocks(
     baseTop: number;
     baseBottom: number;
   }> = [];
-  let groupTop = BLOCK_TOP_PADDING;
+  const groupLaneEndTimes: number[] = [];
+  let contentBottom = BLOCK_TOP_PADDING;
+  const groupLaneStep =
+    BLOCK_HEIGHT + BLOCK_ROW_GAP + HIERARCHY_LABEL_SPACE_PX + HIERARCHY_BAND_VERTICAL_PADDING_PX * 2;
 
-  sortedGroups.forEach((group, groupIndex) => {
+  sortedGroups.forEach((group) => {
+    const groupStartTime = group.items[0]?.start.getTime() ?? 0;
+    const groupEndTime = Math.max(...group.items.map((item) => item.end.getTime()));
+    let groupLane = groupLaneEndTimes.findIndex((laneEndTime) => laneEndTime < groupStartTime);
+    if (groupLane < 0) {
+      groupLane = groupLaneEndTimes.length;
+      groupLaneEndTimes.push(groupEndTime);
+    } else {
+      groupLaneEndTimes[groupLane] = groupEndTime;
+    }
+    let groupTop = BLOCK_TOP_PADDING + groupLane * groupLaneStep;
     const groupStartTop = groupTop;
     if (group.hierarchyKey) {
       groupTop += HIERARCHY_LABEL_SPACE_PX;
@@ -322,8 +333,23 @@ function layoutBlocks(
     const groupHeight =
       localLaneCount * BLOCK_HEIGHT + Math.max(0, localLaneCount - 1) * BLOCK_ROW_GAP;
     if (visibleItemCount > 0 && group.hierarchyKey) {
-      const bandStartIndex = Math.max(0, minStartIndex);
-      const bandEndExclusive = Math.min(visibleDayCount, maxEndIndex + 1);
+      let bandStartIndex = Math.max(0, minStartIndex);
+      let bandEndExclusive = Math.min(visibleDayCount, maxEndIndex + 1);
+      const dayWidthPx = TIMELINE_REFERENCE_WIDTH_PX / Math.max(visibleDayCount, 1);
+      const labelWidthDays = Math.ceil(
+        (group.hierarchyKey.length * LABEL_CHAR_WIDTH_PX + LABEL_RIGHT_PADDING_PX) / dayWidthPx
+      );
+      const additionalDays = Math.max(0, labelWidthDays - (bandEndExclusive - bandStartIndex));
+      const extendLeft = Math.min(bandStartIndex, Math.ceil(additionalDays / 2));
+      bandStartIndex -= extendLeft;
+      bandEndExclusive = Math.min(
+        visibleDayCount,
+        bandEndExclusive + (additionalDays - extendLeft)
+      );
+      bandStartIndex = Math.max(
+        0,
+        bandStartIndex - Math.max(0, labelWidthDays - (bandEndExclusive - bandStartIndex))
+      );
       const leftPercent = (bandStartIndex / visibleDayCount) * 100;
       const widthPercent = ((bandEndExclusive - bandStartIndex) / visibleDayCount) * 100;
       hierarchyBandRaw.push({
@@ -335,17 +361,14 @@ function layoutBlocks(
         baseBottom: groupTop + groupHeight
       });
     }
-    groupTop += groupHeight;
-    if (groupIndex < sortedGroups.length - 1) {
-      const nextGroup = sortedGroups[groupIndex + 1];
-      const currentPadding = group.hierarchyKey ? HIERARCHY_BAND_VERTICAL_PADDING_PX : 0;
-      const nextPadding = nextGroup.hierarchyKey ? HIERARCHY_BAND_VERTICAL_PADDING_PX : 0;
-      groupTop += GROUP_VISUAL_GAP_PX + currentPadding + nextPadding;
-    }
+    contentBottom = Math.max(
+      contentBottom,
+      groupTop + groupHeight + (group.hierarchyKey ? HIERARCHY_BAND_VERTICAL_PADDING_PX : 0)
+    );
   });
   let rowHeight = Math.max(
     EMPTY_ROW_HEIGHT,
-    groupTop + BLOCK_BOTTOM_PADDING
+    contentBottom + BLOCK_BOTTOM_PADDING
   );
 
   let hierarchyBands = hierarchyBandRaw.map((band) => {
@@ -442,8 +465,8 @@ function SortableRow({
               key={`${row.id}-${band.key}`}
               className="hierarchy-band"
               style={{
-                left: `calc(${band.leftPercent}% - ${HIERARCHY_BAND_HORIZONTAL_PADDING_PX}px)`,
-                width: `calc(${band.widthPercent}% + ${HIERARCHY_BAND_HORIZONTAL_PADDING_PX * 2}px)`,
+                left: `${band.leftPercent}%`,
+                width: `${band.widthPercent}%`,
                 top: band.top,
                 height: band.height
               }}
@@ -569,8 +592,8 @@ export function GanttChart({
       }
     }
     return [
-      startOfWeek(minDate, { weekStartsOn: 1 }),
-      endOfWeek(maxDate, { weekStartsOn: 1 })
+      startOfWeek(addDays(minDate, -7), { weekStartsOn: 1 }),
+      endOfWeek(addDays(maxDate, 7), { weekStartsOn: 1 })
     ];
   }, [allVisibleBlocks]);
 
@@ -624,6 +647,12 @@ export function GanttChart({
   const todayLinePercent = useMemo(() => {
     if (visibleDayCount <= 0) {
       return null;
+    }
+    if (today > lastVisibleDate) {
+      return 100;
+    }
+    if (today < firstVisibleDate) {
+      return 0;
     }
     const todayKey = toYmd(today);
     const exact = dayIndexMap.get(todayKey);

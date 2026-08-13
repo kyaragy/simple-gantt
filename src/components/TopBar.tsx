@@ -15,8 +15,6 @@ type Props = {
   onAddRow: () => void;
   onAddBlock: () => void;
   onClearAll: () => void;
-  onImportCsv: () => void;
-  onExportCsv: () => void;
   onPasteWbs: () => void;
   onCopyWbs: () => void;
   onExportPng: () => void;
@@ -37,8 +35,6 @@ export function TopBar({
   onAddRow,
   onAddBlock,
   onClearAll,
-  onImportCsv,
-  onExportCsv,
   onPasteWbs,
   onCopyWbs,
   onExportPng
@@ -50,8 +46,6 @@ export function TopBar({
       <button onClick={onAddRow}>行追加</button>
       <button onClick={onAddBlock}>タスク追加</button>
       <button className="danger-button" onClick={onClearAll}>全削除</button>
-      <button onClick={onImportCsv}>CSVインポート</button>
-      <button onClick={onExportCsv}>CSVエクスポート</button>
       <button onClick={onPasteWbs}>Excel貼り付け</button>
       <button onClick={onCopyWbs}>Excel用コピー</button>
       <button onClick={onExportPng}>PNG出力</button>
